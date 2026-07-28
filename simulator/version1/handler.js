@@ -5,6 +5,7 @@ import {
     Diode,
     FixedVoltage,
     MOSFET,
+    Oscilloscope,
     Resistor,
     SignalGenerator,
     UniversalInductor,
@@ -139,6 +140,17 @@ function addComponent(name) {
                     0,
                     0,
                     "sine",
+                ),
+            );
+            break;
+        case "Oscilloscope":
+            components.push(
+                new Oscilloscope(
+                    "Oscilloscope",
+                    new Vector(0, 0),
+                    0,
+                    0,
+                    2,
                 ),
             );
             break;

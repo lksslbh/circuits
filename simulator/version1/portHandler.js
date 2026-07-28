@@ -5,6 +5,7 @@ import {
     Diode,
     FixedVoltage,
     MOSFET,
+    Oscilloscope,
     Resistor,
     SignalGenerator,
     UniversalInductor,
@@ -158,6 +159,14 @@ function createComponent(values) {
                 layer,
                 value(values, "Parameters.Waveform", "sine"),
                 value(values, "Parameters.Source Type", "voltage"),
+            );
+        case "Oscilloscope":
+            return new Oscilloscope(
+                name,
+                position,
+                rotation,
+                layer,
+                value(values, "Parameters.Channel Count", 2),
             );
         case "FixedVoltage":
             return new FixedVoltage(name, position, rotation, layer, value(values, "Parameters.V", 0));
