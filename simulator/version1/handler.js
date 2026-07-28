@@ -5,21 +5,17 @@ import {
     Diode,
     FixedVoltage,
     MOSFET,
-    Reader,
     Resistor,
     SignalGenerator,
     UniversalInductor,
     VoltageSource,
     Wire,
 } from "./canvasComponents.js";
+import { downloadCircuitText, importCircuitText } from "./portHandler.js";
 
 const canvas = document.getElementById("circuit-canvas");
 const ctx = canvas.getContext("2d");
 const propertiesPanel = document.getElementById("properties-panel");
-const probePopout = document.getElementById("probe-popout");
-const probeOpenButton = document.getElementById("probe-open");
-const probeCloseButton = document.getElementById("probe-close");
-const probeCanvas = document.getElementById("probe-canvas");
 
 const offscreen = document.createElement("canvas");
 offscreen.width = canvas.width;
@@ -27,13 +23,17 @@ offscreen.height = canvas.height;
 
 const offCtx = offscreen.getContext("2d");
 
-const componentsPanel = document.getElementById("components-panel");
 const layerFromInput = document.getElementById("layer-from");
 const layerToInput = document.getElementById("layer-to");
 const simulationTimeInput = document.getElementById("simulation-time");
 const timeStepInput = document.getElementById("time-step");
 const stepsPerSecondInput = document.getElementById("steps-per-second");
 const simulationToggle = document.getElementById("simulation-toggle");
+const simulationReset = document.getElementById("simulation-reset");
+const addComponentButton = document.getElementById("add-component");
+const componentsMenu = document.getElementById("components-menu");
+const exportButton = document.getElementById("export-circuit");
+const importButton = document.getElementById("import-circuit");
 
 const minZoom = 0.2;
 const maxZoom = 5;
@@ -47,10 +47,13 @@ let isLMB = false;
 let lastMousePosition = new Vector(0, 0);
 let mouseGridPosition = null;
 let selectedComponent = null;
+const selectedComponents = new Set();
 let selectedTerminal = 0;
 let hoveredComponent = null;
 let startedPickUpOffset = new Vector(0, 0);
-let simulationPaused = false;
+let dragGridPosition = null;
+let canDragSelection = false;
+let simulationPaused = true;
 let simulationTime = 0;
 let timeStep = 0.02;
 let timeStepsPerSecond = 50;
@@ -144,9 +147,6 @@ function addComponent(name) {
                 new FixedVoltage("Ground", new Vector(0, 0), 0, 0, 0),
             );
             break;
-        case "Reader":
-            components.push(new Reader("Reader", new Vector(0, 0), 0, 0));
-            break;
     }
     draw();
 }
@@ -159,6 +159,20 @@ function updateVisibleLayerRange(fromLayer, toLayer) {
 
 function setSimulationPaused(isPaused) {
     // TODO: Pause or start the circuit simulation.
+}
+
+function resetSimulation() {
+    // TODO: Reset the circuit simulation.
+}
+
+function updateSimulationToggleIcon() {
+    const action = simulationPaused ? "Start" : "Stop";
+    simulationToggle.setAttribute("aria-label", `${action} simulation`);
+    simulationToggle.setAttribute("title", `${action} simulation`);
+    simulationToggle.classList.toggle("is-running", !simulationPaused);
+    simulationToggle.innerHTML = simulationPaused
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5z" /></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg>';
 }
 
 function setSimulationTime(time) {
@@ -182,11 +196,6 @@ function resizeCanvas() {
     offscreen.width = canvas.width;
     offscreen.height = canvas.height;
     draw();
-}
-
-function resizeProbeCanvas() {
-    probeCanvas.width = probeCanvas.clientWidth;
-    probeCanvas.height = probeCanvas.clientHeight;
 }
 
 function getCanvasPosition(event) {
@@ -229,7 +238,7 @@ function renderPropertyGroup(properties, parentPath = "") {
         row.className = "property-row";
 
         const label = document.createElement("label");
-        label.textContent = path;
+        label.textContent = name;
         row.appendChild(label);
 
         let control;
@@ -298,16 +307,16 @@ function clearSelection() {
     }
 
     selectedComponent = null;
+    selectedComponents.clear();
     selectedTerminal = 0;
     renderPropertiesPanel();
 }
 
 function applySelectionState() {
     for (const component of components) {
-        if (component !== selectedComponent) {
-            component.selected = false;
-            component.selectedTerminal = 0;
-        }
+        const isSelected = selectedComponents.has(component);
+        component.selected = isSelected;
+        component.selectedTerminal = 0;
     }
 
     if (!selectedComponent) return;
@@ -316,12 +325,51 @@ function applySelectionState() {
     selectedComponent.selectedTerminal = selectedTerminal;
 }
 
-function selectComponent(component, terminal = 0) {
-    clearSelection();
-    selectedComponent = component;
-    selectedTerminal = terminal;
+function selectComponent(component, terminal = 0, additive = false) {
+    if (terminal > 0 || !additive) {
+        selectedComponents.clear();
+        selectedComponent = component;
+        selectedTerminal = terminal;
+        selectedComponents.add(component);
+    } else if (selectedComponents.has(component)) {
+        selectedComponents.delete(component);
+
+        if (selectedComponent === component) {
+            selectedComponent = [...selectedComponents].pop() || null;
+            selectedTerminal = 0;
+        }
+    } else {
+        selectedComponents.add(component);
+        selectedComponent = component;
+        selectedTerminal = 0;
+    }
+
     applySelectionState();
     renderPropertiesPanel();
+}
+
+function selectAllComponents() {
+    selectedComponents.clear();
+    for (const component of components) selectedComponents.add(component);
+
+    selectedComponent = components[components.length - 1] || null;
+    selectedTerminal = 0;
+    applySelectionState();
+    renderPropertiesPanel();
+}
+
+function deleteSelectedComponent() {
+    if (selectedComponents.size === 0) return;
+
+    for (let index = components.length - 1; index >= 0; index--) {
+        if (selectedComponents.has(components[index])) {
+            components.splice(index, 1);
+        }
+    }
+
+    clearSelection();
+    updateHoverStates();
+    draw();
 }
 
 function updateHoverStates() {
@@ -342,11 +390,19 @@ function updateHoverStates() {
     }
 
     applySelectionState();
-    renderPropertiesPanel();
 }
 
 function moveSelectedComponent() {
     if (!selectedComponent || !mouseGridPosition) return;
+
+    if (selectedComponents.size > 1 && selectedTerminal === 0) {
+        const currentGridPosition = mouseGridPosition.round();
+        const previousGridPosition = dragGridPosition || currentGridPosition;
+        const delta = currentGridPosition.subtract(previousGridPosition);
+        dragGridPosition = currentGridPosition;
+        moveSelectedComponents(delta);
+        return;
+    }
 
     if (selectedComponent.type === "Wire") {
         if (selectedTerminal === 1) {
@@ -416,6 +472,109 @@ function moveSelectedComponent() {
     }
 
     applySelectionState();
+}
+
+function isComponentInVisibleLayer(component) {
+    if (component.type !== "Wire") {
+        return component.layer >= lowerLayer && component.layer <= upperLayer;
+    }
+
+    return (
+        component.isTerminalSelectable(1, lowerLayer, upperLayer) &&
+        component.isTerminalSelectable(2, lowerLayer, upperLayer)
+    );
+}
+
+function moveSelectedComponents(delta) {
+    if (delta.x === 0 && delta.y === 0) return;
+
+    for (const component of selectedComponents) {
+        if (!isComponentInVisibleLayer(component)) return;
+    }
+
+    for (const component of selectedComponents) {
+        if (component.type === "Wire") {
+            const startZ = component.start.z;
+            const endZ = component.end.z;
+            component.start = component.start.Vec2.add(delta).vecPush(startZ);
+            component.end = component.end.Vec2.add(delta).vecPush(endZ);
+            component.updateConnections();
+        } else {
+            component.position = component.position.add(delta);
+        }
+    }
+}
+
+function getGlobalConnectionPoints(component) {
+    if (component.type === "Wire") {
+        return [component.start, component.end];
+    }
+
+    const radians = (component.rotation * Math.PI) / 180;
+    const cosine = Math.cos(radians);
+    const sine = Math.sin(radians);
+
+    return component.connections.map(
+        (connection) =>
+            new Vector(
+                component.position.x +
+                    connection.x * cosine -
+                    connection.y * sine,
+                component.position.y +
+                    connection.x * sine +
+                    connection.y * cosine,
+            ),
+    );
+}
+
+function getSelectionRotationPivot() {
+    const points = [];
+
+    for (const component of selectedComponents) {
+        points.push(component.position);
+        points.push(...getGlobalConnectionPoints(component));
+    }
+
+    if (points.length === 0) return null;
+
+    const xValues = points.map((point) => point.x);
+    const yValues = points.map((point) => point.y);
+
+    return new Vector(
+        (Math.min(...xValues) + Math.max(...xValues)) / 2,
+        (Math.min(...yValues) + Math.max(...yValues)) / 2,
+    );
+}
+
+function rotatePointAround(point, pivot) {
+    const relativeX = point.x - pivot.x;
+    const relativeY = point.y - pivot.y;
+
+    // A clockwise quarter-turn in canvas/grid coordinates.
+    return new Vector(pivot.x - relativeY, pivot.y + relativeX).round();
+}
+
+function rotateSelectedComponents() {
+    const pivot = getSelectionRotationPivot();
+    if (!pivot) return;
+
+    for (const component of selectedComponents) {
+        if (component.type === "Wire") {
+            const startZ = component.start.z;
+            const endZ = component.end.z;
+            component.start = rotatePointAround(component.start, pivot).vecPush(
+                startZ,
+            );
+            component.end = rotatePointAround(component.end, pivot).vecPush(
+                endZ,
+            );
+            component.updateConnections();
+            continue;
+        }
+
+        component.position = rotatePointAround(component.position, pivot);
+        component.rotation = (component.rotation + 90) % 360;
+    }
 }
 
 function drawGrid() {
@@ -549,17 +708,70 @@ function draw() {
     drawMouseGridPosition();
 }
 
-componentsPanel.querySelectorAll("button").forEach((button) => {
+function setComponentsMenuOpen(isOpen) {
+    componentsMenu.hidden = !isOpen;
+    addComponentButton.setAttribute("aria-expanded", String(isOpen));
+}
+
+componentsMenu.querySelectorAll("button").forEach((button) => {
     button.addEventListener("click", () => {
-        addComponent(button.textContent.trim());
+        addComponent(button.dataset.component);
+        setComponentsMenuOpen(false);
     });
 });
 
+addComponentButton.addEventListener("click", () => {
+    setComponentsMenuOpen(componentsMenu.hidden);
+});
+
+document.addEventListener("click", (event) => {
+    if (
+        componentsMenu.hidden ||
+        componentsMenu.contains(event.target) ||
+        addComponentButton.contains(event.target)
+    ) {
+        return;
+    }
+
+    setComponentsMenuOpen(false);
+});
+
 function handleLayerRangeChange() {
-    updateVisibleLayerRange(
-        Number(layerFromInput.value),
-        Number(layerToInput.value),
+    const layerInputs = [layerFromInput, layerToInput];
+    const layers = layerInputs.map((input) => Number(input.value));
+    const hasInvalidLayer = layerInputs.some(
+        (input, index) =>
+            input.value.trim() === "" ||
+            !Number.isInteger(layers[index]) ||
+            layers[index] < 0,
     );
+
+    layerInputs.forEach((input, index) => {
+        const isInvalid =
+            input.value.trim() === "" ||
+            !Number.isInteger(layers[index]) ||
+            layers[index] < 0;
+        input.setAttribute("aria-invalid", String(isInvalid));
+        input.setCustomValidity(
+            isInvalid ? "Enter a whole number 0 or greater." : "",
+        );
+    });
+
+    if (hasInvalidLayer) return;
+
+    const hasReversedRange = layers[0] > layers[1];
+    layerInputs.forEach((input) => {
+        input.setAttribute("aria-invalid", String(hasReversedRange));
+        input.setCustomValidity(
+            hasReversedRange
+                ? "The start layer must be before the end layer."
+                : "",
+        );
+    });
+
+    if (hasReversedRange) return;
+
+    updateVisibleLayerRange(layers[0], layers[1]);
     clearSelection();
 }
 
@@ -567,32 +779,66 @@ layerFromInput.addEventListener("input", handleLayerRangeChange);
 layerToInput.addEventListener("input", handleLayerRangeChange);
 
 simulationTimeInput.addEventListener("change", () => {
-    setSimulationTime(Number(simulationTimeInput.value));
+    const value = Number(simulationTimeInput.value);
+    if (!Number.isFinite(value) || value < 0) {
+        simulationTimeInput.value = simulationTime;
+        return;
+    }
+
+    setSimulationTime(value);
 });
 
 timeStepInput.addEventListener("change", () => {
-    setTimeStep(Number(timeStepInput.value));
+    const value = Number(timeStepInput.value);
+    if (!Number.isFinite(value) || value < 0) {
+        timeStepInput.value = timeStep;
+        return;
+    }
+
+    setTimeStep(value);
 });
 
 stepsPerSecondInput.addEventListener("change", () => {
-    setTimeStepsPerSecond(Number(stepsPerSecondInput.value));
+    const value = Number(stepsPerSecondInput.value);
+    if (!Number.isInteger(value) || value < 1) {
+        stepsPerSecondInput.value = timeStepsPerSecond;
+        return;
+    }
+
+    setTimeStepsPerSecond(value);
 });
 
 simulationToggle.addEventListener("click", () => {
     simulationPaused = !simulationPaused;
-    simulationToggle.textContent = simulationPaused ? "Start" : "Pause";
+    updateSimulationToggleIcon();
     setSimulationPaused(simulationPaused);
 });
 
-probeOpenButton.addEventListener("click", () => {
-    probePopout.classList.add("open");
-    probePopout.setAttribute("aria-hidden", "false");
-    requestAnimationFrame(resizeProbeCanvas);
+simulationReset.addEventListener("click", resetSimulation);
+
+exportButton.addEventListener("click", () => {
+    downloadCircuitText(components);
 });
 
-probeCloseButton.addEventListener("click", () => {
-    probePopout.classList.remove("open");
-    probePopout.setAttribute("aria-hidden", "true");
+importButton.addEventListener("click", () => {
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ".txt,text/plain";
+    fileInput.addEventListener("change", async () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+
+        try {
+            const imported = importCircuitText(await file.text(), components);
+            clearSelection();
+            updateHoverStates();
+            draw();
+            window.alert(`Imported ${imported.length} component${imported.length === 1 ? "" : "s"}. Existing components were preserved.`);
+        } catch (error) {
+            window.alert(`Could not import circuit: ${error.message}`);
+        }
+    });
+    fileInput.click();
 });
 
 window.addEventListener("keydown", (event) => {
@@ -603,18 +849,32 @@ window.addEventListener("keydown", (event) => {
         target instanceof HTMLSelectElement ||
         target.isContentEditable;
 
-    if (
-        isTyping ||
-        event.repeat ||
-        event.key.toLowerCase() !== "r" ||
-        !selectedComponent ||
-        selectedComponent.type === "Wire"
-    ) {
+    if (isTyping || event.repeat) return;
+
+    if (event.key === "Escape" && !componentsMenu.hidden) {
+        setComponentsMenuOpen(false);
+        addComponentButton.focus();
         return;
     }
 
-    selectedComponent.rotation = (selectedComponent.rotation + 90) % 360;
+    if (event.key === "Backspace") {
+        if (selectedComponents.size === 0) return;
+        event.preventDefault();
+        deleteSelectedComponent();
+        return;
+    }
+
+    if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        selectAllComponents();
+        return;
+    }
+
+    if (event.key.toLowerCase() !== "r" || selectedComponents.size === 0) return;
+
+    rotateSelectedComponents();
     updateHoverStates();
+    renderPropertiesPanel();
     draw();
 });
 
@@ -630,11 +890,22 @@ canvas.addEventListener("mousedown", (event) => {
         isLMB = true;
 
         if (hoveredComponent) {
-            selectComponent(hoveredComponent, hoveredComponent.hoveredTerminal);
-            startedPickUpOffset =
-                selectedComponent.position.subtract(mouseGridPosition);
+            const terminal = hoveredComponent.hoveredTerminal;
+            const isAdditiveSelection =
+                terminal === 0 && (event.shiftKey || event.ctrlKey || event.metaKey);
+            selectComponent(hoveredComponent, terminal, isAdditiveSelection);
+
+            canDragSelection = selectedComponents.has(hoveredComponent);
+            dragGridPosition = mouseGridPosition.round();
+
+            if (selectedComponent) {
+                startedPickUpOffset =
+                    selectedComponent.position.subtract(mouseGridPosition);
+            }
         } else {
             clearSelection();
+            canDragSelection = false;
+            dragGridPosition = null;
         }
     }
 
@@ -653,7 +924,7 @@ canvas.addEventListener("mousemove", (event) => {
     const mousePosition = getCanvasPosition(event);
     const delta = mousePosition.subtract(lastMousePosition);
 
-    if (selectedComponent && isLMB) {
+    if (selectedComponent && isLMB && canDragSelection) {
         moveSelectedComponent();
     } else {
         updateHoverStates();
@@ -672,7 +943,11 @@ canvas.addEventListener("mousemove", (event) => {
 });
 
 canvas.addEventListener("mouseup", (event) => {
-    if (event.button === 0) isLMB = false;
+    if (event.button === 0) {
+        isLMB = false;
+        canDragSelection = false;
+        dragGridPosition = null;
+    }
     updateHoverStates();
     if (event.button === 2) isPanning = false;
     draw();
@@ -681,6 +956,8 @@ canvas.addEventListener("mouseup", (event) => {
 canvas.addEventListener("mouseleave", () => {
     isLMB = false;
     isPanning = false;
+    canDragSelection = false;
+    dragGridPosition = null;
     mouseGridPosition = null;
     updateHoverStates();
     draw();
@@ -711,7 +988,7 @@ canvas.addEventListener("wheel", (event) => {
 
 window.addEventListener("resize", () => {
     resizeCanvas();
-    if (probePopout.classList.contains("open")) resizeProbeCanvas();
 });
 renderPropertiesPanel();
 resizeCanvas();
+updateSimulationToggleIcon();

@@ -1134,62 +1134,6 @@ export class FixedVoltage extends Component {
     }
 }
 
-export class Reader extends Component {
-    constructor(name, position, rotation, layer) {
-        super(name, position, rotation, layer);
-
-        this.potentialDifference = 0;
-        this.current = 0;
-
-        this.vs = []
-        this.is = []
-        this.size = new Vector(3, 2);
-        this.connections = [new Vector(0, 0)];
-    }
-
-    get type() {
-        return "Reader";
-    }
-
-    getProperties() {
-        return {
-            ...super.getProperties(),
-
-            ReadOnly: {
-                V: this.potentialDifference,
-                I: this.current,
-            },
-        };
-    }
-
-    draw(ctx, zoom, pan) {
-        if (!this.visible) return;
-
-        super.draw(ctx, zoom, pan);
-
-        const centre = new Vector(2, 0);
-        const paths = [
-            [new Vector(0, 0), new Vector(1, 0)],
-            [centre, new Vector(2.55, -0.5)],
-            [new Vector(1.45, 0.6), new Vector(2.55, 0.6)],
-        ];
-
-        for (const path of paths) {
-            drawPath(ctx, path, this.position, this.rotation, zoom, pan);
-        }
-
-        drawCircle(
-            ctx,
-            centre,
-            gridSize,
-            this.position,
-            this.rotation,
-            zoom,
-            pan,
-        );
-    }
-}
-
 export class Wire extends Component {
     constructor(start, end) {
         super("Wire", new Vector(start.x, start.y), 0);
