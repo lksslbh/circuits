@@ -5,14 +5,12 @@ import {
     Diode,
     FixedVoltage,
     MOSFET,
-    Oscilloscope,
     Resistor,
     SignalGenerator,
     UniversalInductor,
     VoltageSource,
     Wire,
-} from "./canvasComponents.js";
-import { downloadCircuitText, importCircuitText } from "./portHandler.js";
+} from "./canvasComponents.js?v=20260731-diode-model";
 
 const canvas = document.getElementById("circuit-canvas");
 const ctx = canvas.getContext("2d");
@@ -26,15 +24,8 @@ const offCtx = offscreen.getContext("2d");
 
 const layerFromInput = document.getElementById("layer-from");
 const layerToInput = document.getElementById("layer-to");
-const simulationTimeInput = document.getElementById("simulation-time");
-const timeStepInput = document.getElementById("time-step");
-const stepsPerSecondInput = document.getElementById("steps-per-second");
-const simulationToggle = document.getElementById("simulation-toggle");
-const simulationReset = document.getElementById("simulation-reset");
 const addComponentButton = document.getElementById("add-component");
 const componentsMenu = document.getElementById("components-menu");
-const exportButton = document.getElementById("export-circuit");
-const importButton = document.getElementById("import-circuit");
 
 const minZoom = 0.2;
 const maxZoom = 5;
@@ -54,10 +45,6 @@ let hoveredComponent = null;
 let startedPickUpOffset = new Vector(0, 0);
 let dragGridPosition = null;
 let canDragSelection = false;
-let simulationPaused = true;
-let simulationTime = 0;
-let timeStep = 0.02;
-let timeStepsPerSecond = 50;
 let upperLayer = 100;
 let lowerLayer = 0;
 
@@ -143,17 +130,6 @@ function addComponent(name) {
                 ),
             );
             break;
-        case "Oscilloscope":
-            components.push(
-                new Oscilloscope(
-                    "Oscilloscope",
-                    new Vector(0, 0),
-                    0,
-                    0,
-                    2,
-                ),
-            );
-            break;
         case "Fixed Voltage / Ground":
             components.push(
                 new FixedVoltage("Ground", new Vector(0, 0), 0, 0, 0),
@@ -167,39 +143,6 @@ function updateVisibleLayerRange(fromLayer, toLayer) {
     lowerLayer = fromLayer;
     upperLayer = toLayer;
     draw();
-}
-
-function setSimulationPaused(isPaused) {
-    // TODO: Pause or start the circuit simulation.
-}
-
-function resetSimulation() {
-    // TODO: Reset the circuit simulation.
-}
-
-function updateSimulationToggleIcon() {
-    const action = simulationPaused ? "Start" : "Stop";
-    simulationToggle.setAttribute("aria-label", `${action} simulation`);
-    simulationToggle.setAttribute("title", `${action} simulation`);
-    simulationToggle.classList.toggle("is-running", !simulationPaused);
-    simulationToggle.innerHTML = simulationPaused
-        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5z" /></svg>'
-        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg>';
-}
-
-function setSimulationTime(time) {
-    simulationTime = time;
-    // TODO: Move or reset the simulation to this time.
-}
-
-function setTimeStep(dt) {
-    timeStep = dt;
-    // TODO: Apply this dt to each simulation step.
-}
-
-function setTimeStepsPerSecond(stepsPerSecond) {
-    timeStepsPerSecond = stepsPerSecond;
-    // TODO: Apply this rate to the simulation loop.
 }
 
 function resizeCanvas() {
@@ -236,6 +179,8 @@ function renderPropertyGroup(properties, parentPath = "") {
     const fragment = document.createDocumentFragment();
 
     for (const [name, value] of Object.entries(properties)) {
+        if (name === "Visible") continue;
+
         const path = parentPath ? `${parentPath}.${name}` : name;
 
         if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -338,7 +283,16 @@ function applySelectionState() {
 }
 
 function selectComponent(component, terminal = 0, additive = false) {
-    if (terminal > 0 || !additive) {
+    const isPlainGroupMemberClick =
+        terminal === 0 &&
+        !additive &&
+        selectedComponents.size > 1 &&
+        selectedComponents.has(component);
+
+    if (isPlainGroupMemberClick) {
+        selectedComponent = component;
+        selectedTerminal = 0;
+    } else if (terminal > 0 || !additive) {
         selectedComponents.clear();
         selectedComponent = component;
         selectedTerminal = terminal;
@@ -594,11 +548,11 @@ function drawGrid() {
     const startX = ((pan.x % scaledGridSize) + scaledGridSize) % scaledGridSize;
     const startY = ((pan.y % scaledGridSize) + scaledGridSize) % scaledGridSize;
 
-    ctx.fillStyle = "#0d0d0d";
+    ctx.fillStyle = "#050505";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.beginPath();
-    ctx.strokeStyle = "#1a1a1a";
+    ctx.strokeStyle = "#181818";
     ctx.lineWidth = 1;
 
     for (let x = startX; x <= canvas.width; x += scaledGridSize) {
@@ -617,8 +571,8 @@ function drawGrid() {
 function drawMouseGridPosition() {
     if (!mouseGridPosition) return;
 
-    ctx.fillStyle = "#aaa";
-    ctx.font = "13px Arial";
+    ctx.fillStyle = "#777";
+    ctx.font = '11px "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace';
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(
@@ -790,69 +744,6 @@ function handleLayerRangeChange() {
 layerFromInput.addEventListener("input", handleLayerRangeChange);
 layerToInput.addEventListener("input", handleLayerRangeChange);
 
-simulationTimeInput.addEventListener("change", () => {
-    const value = Number(simulationTimeInput.value);
-    if (!Number.isFinite(value) || value < 0) {
-        simulationTimeInput.value = simulationTime;
-        return;
-    }
-
-    setSimulationTime(value);
-});
-
-timeStepInput.addEventListener("change", () => {
-    const value = Number(timeStepInput.value);
-    if (!Number.isFinite(value) || value < 0) {
-        timeStepInput.value = timeStep;
-        return;
-    }
-
-    setTimeStep(value);
-});
-
-stepsPerSecondInput.addEventListener("change", () => {
-    const value = Number(stepsPerSecondInput.value);
-    if (!Number.isInteger(value) || value < 1) {
-        stepsPerSecondInput.value = timeStepsPerSecond;
-        return;
-    }
-
-    setTimeStepsPerSecond(value);
-});
-
-simulationToggle.addEventListener("click", () => {
-    simulationPaused = !simulationPaused;
-    updateSimulationToggleIcon();
-    setSimulationPaused(simulationPaused);
-});
-
-simulationReset.addEventListener("click", resetSimulation);
-
-exportButton.addEventListener("click", () => {
-    downloadCircuitText(components);
-});
-
-importButton.addEventListener("click", () => {
-    const fileInput = document.createElement("input");
-    fileInput.type = "file";
-    fileInput.accept = ".txt,text/plain";
-    fileInput.addEventListener("change", async () => {
-        const file = fileInput.files?.[0];
-        if (!file) return;
-
-        try {
-            const imported = importCircuitText(await file.text(), components);
-            clearSelection();
-            updateHoverStates();
-            draw();
-            window.alert(`Imported ${imported.length} component${imported.length === 1 ? "" : "s"}. Existing components were preserved.`);
-        } catch (error) {
-            window.alert(`Could not import circuit: ${error.message}`);
-        }
-    });
-    fileInput.click();
-});
-
 window.addEventListener("keydown", (event) => {
     const target = event.target;
     const isTyping =
@@ -1003,4 +894,3 @@ window.addEventListener("resize", () => {
 });
 renderPropertiesPanel();
 resizeCanvas();
-updateSimulationToggleIcon();

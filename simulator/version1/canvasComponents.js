@@ -184,13 +184,13 @@ export class Component {
     applyStyle(ctx) {
         if (this.selected) {
             ctx.lineWidth = 4;
-            ctx.strokeStyle = "#ffb000";
+            ctx.strokeStyle = "#52a7ff";
         } else if (this.hovered) {
             ctx.lineWidth = 3;
-            ctx.strokeStyle = "#52a7ff";
+            ctx.strokeStyle = "#ffb000";
         } else {
             ctx.lineWidth = 2;
-            ctx.strokeStyle = "#e8e8e8";
+            ctx.strokeStyle = "#b8b8b8";
         }
 
         ctx.fillStyle = ctx.strokeStyle;
@@ -221,8 +221,8 @@ export class Component {
         const centre = new Vector(this.size.x / 2, 0);
 
         ctx.save();
-        ctx.fillStyle = "#52a7ff";
-        ctx.font = "12px Arial";
+        ctx.fillStyle = "#f2f2f2";
+        ctx.font = '11px "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace';
         ctx.textBaseline = "middle";
 
         for (let i = 0; i < this.connections.length; i++) {
@@ -267,8 +267,6 @@ export class Resistor extends Component {
         super(name, position, rotation, layer);
 
         this.resistance = resistance;
-        this.potentialDifference = 0;
-        this.current = 0;
 
         this.size = new Vector(5, 1);
 
@@ -285,11 +283,6 @@ export class Resistor extends Component {
 
             Parameters: {
                 R: this.resistance,
-            },
-
-            ReadOnly: {
-                V: this.potentialDifference,
-                I: this.current,
             },
         };
     }
@@ -338,8 +331,6 @@ export class Capacitor extends Component {
         super(name, position, rotation, layer);
 
         this.capacitance = capacitance;
-        this.potentialDifference = 0;
-        this.current = 0;
         this.size = new Vector(5, 2);
         this.connections = [new Vector(0, 0), new Vector(this.size.x, 0)];
     }
@@ -354,11 +345,6 @@ export class Capacitor extends Component {
 
             Parameters: {
                 C: this.capacitance,
-            },
-
-            ReadOnly: {
-                V: this.potentialDifference,
-                I: this.current,
             },
         };
     }
@@ -406,9 +392,6 @@ export class UniversalInductor extends Component {
         this.initialCurrent = 0;
         this.saturationCurrent = 10;
         this.parallelCapacitance = 0;
-        this.potentialDifference = 0;
-        this.current = 0;
-        this.flux = 0;
         this.size = new Vector(5, 2);
         this.connections = [new Vector(0, 0), new Vector(this.size.x, 0)];
     }
@@ -427,12 +410,6 @@ export class UniversalInductor extends Component {
                 "Initial Current": this.initialCurrent,
                 "Saturation Current": this.saturationCurrent,
                 "Parallel Capacitance": this.parallelCapacitance,
-            },
-
-            ReadOnly: {
-                V: this.potentialDifference,
-                I: this.current,
-                Flux: this.flux,
             },
         };
     }
@@ -493,10 +470,9 @@ export class Diode extends Component {
         super(name, position, rotation, layer);
 
         this.forwardVoltage = 0.7;
+        this.reverseVoltage = 5;
         this.saturationCurrent = 1e-12;
         this.idealityFactor = 1;
-        this.potentialDifference = 0;
-        this.current = 0;
         this.size = new Vector(4, 2);
         this.connections = [new Vector(0, 0), new Vector(this.size.x, 0)];
     }
@@ -510,14 +486,10 @@ export class Diode extends Component {
             ...super.getProperties(),
 
             Parameters: {
-                Vf: this.forwardVoltage,
+                "Forward Bias Threshold Voltage": this.forwardVoltage,
+                "Reverse Bias Threshold Voltage": this.reverseVoltage,
                 Is: this.saturationCurrent,
                 N: this.idealityFactor,
-            },
-
-            ReadOnly: {
-                V: this.potentialDifference,
-                I: this.current,
             },
         };
     }
@@ -525,7 +497,15 @@ export class Diode extends Component {
     setProperty(name, value) {
         super.setProperty(name, value);
 
-        if (name === "Parameters.Vf") this.forwardVoltage = Number(value);
+        if (
+            name === "Parameters.Forward Bias Threshold Voltage" ||
+            name === "Parameters.Vf"
+        ) {
+            this.forwardVoltage = Number(value);
+        }
+        if (name === "Parameters.Reverse Bias Threshold Voltage") {
+            this.reverseVoltage = Number(value);
+        }
         if (name === "Parameters.Is") this.saturationCurrent = Number(value);
         if (name === "Parameters.N") this.idealityFactor = Number(value);
     }
@@ -565,9 +545,6 @@ export class MOSFET extends Component {
         this.thresholdVoltage = 1;
         this.transconductance = 0.001;
         this.channelLengthModulation = 0;
-        this.gateSourceVoltage = 0;
-        this.drainSourceVoltage = 0;
-        this.drainCurrent = 0;
         this.size = new Vector(4, 2);
         this.connections = [
             new Vector(0, 0),
@@ -590,12 +567,6 @@ export class MOSFET extends Component {
                 Vth: this.thresholdVoltage,
                 K: this.transconductance,
                 Lambda: this.channelLengthModulation,
-            },
-
-            ReadOnly: {
-                Vgs: this.gateSourceVoltage,
-                Vds: this.drainSourceVoltage,
-                Id: this.drainCurrent,
             },
         };
     }
@@ -676,7 +647,6 @@ export class VoltageSource extends Component {
         super(name, position, rotation, layer);
 
         this.voltage = voltage;
-        this.current = 0;
         this.size = new Vector(5, 2.5);
         this.connections = [new Vector(0, 0), new Vector(this.size.x, 0)];
     }
@@ -691,10 +661,6 @@ export class VoltageSource extends Component {
 
             Parameters: {
                 V: this.voltage,
-            },
-
-            ReadOnly: {
-                I: this.current,
             },
         };
     }
@@ -790,7 +756,6 @@ export class CurrentSource extends Component {
         super(name, position, rotation, layer);
 
         this.current = current;
-        this.potentialDifference = 0;
         this.size = new Vector(5, 2.5);
         this.connections = [new Vector(0, 0), new Vector(this.size.x, 0)];
     }
@@ -805,10 +770,6 @@ export class CurrentSource extends Component {
 
             Parameters: {
                 I: this.current,
-            },
-
-            ReadOnly: {
-                V: this.potentialDifference,
             },
         };
     }
@@ -888,8 +849,6 @@ export class SignalGenerator extends Component {
         this.period = 1;
         this.initial = 0;
         this.final = 1;
-        this.potentialDifference = 0;
-        this.current = 0;
         this.size = new Vector(5, 2.5);
         this.updateSourceConnections();
     }
@@ -943,11 +902,6 @@ export class SignalGenerator extends Component {
                 "Source Type": this.sourceType,
                 Waveform: this.waveform,
                 ...this.getWaveformProperties(),
-            },
-
-            ReadOnly: {
-                V: this.potentialDifference,
-                I: this.current,
             },
         };
     }
@@ -1103,531 +1057,6 @@ export class SignalGenerator extends Component {
     }
 }
 
-export class Oscilloscope extends Component {
-    static minChannels = 1;
-    static maxChannels = 8;
-    static channelColors = [
-        "#ffd84d",
-        "#46c7ff",
-        "#ff6b9c",
-        "#73e28c",
-        "#ff9f43",
-        "#b98cff",
-        "#ff7675",
-        "#9be15d",
-    ];
-
-    constructor(name, position, rotation, layer, channelCount = 2) {
-        super(name, position, rotation, layer);
-
-        this.size = new Vector(12, 10);
-        this.timePerDivision = 0.001;
-        this.horizontalDivisions = 10;
-        this.verticalDivisions = 8;
-        this.minorSubdivisions = 5;
-        this.channels = [];
-        this.updateChannels(channelCount);
-    }
-
-    get type() {
-        return "Oscilloscope";
-    }
-
-    get screenBounds() {
-        return {
-            left: 0.8,
-            right: 11.2,
-            top: -4.1,
-            bottom: 2.65,
-        };
-    }
-
-    clampInteger(value, minimum, maximum, fallback) {
-        const number = Number(value);
-        if (!Number.isFinite(number)) return fallback;
-        return Math.max(minimum, Math.min(maximum, Math.round(number)));
-    }
-
-    clampPositive(value, fallback) {
-        const number = Number(value);
-        return Number.isFinite(number) && number > 0 ? number : fallback;
-    }
-
-    defaultVerticalPosition(index, channelCount) {
-        if (channelCount <= 1) return 0;
-
-        const availableDivisions = Math.max(1, this.verticalDivisions - 1);
-        const spacing = Math.min(1.5, availableDivisions / (channelCount - 1));
-        return ((channelCount - 1) / 2 - index) * spacing;
-    }
-
-    updateChannels(channelCount) {
-        const count = this.clampInteger(
-            channelCount,
-            Oscilloscope.minChannels,
-            Oscilloscope.maxChannels,
-            this.channelCount || 2,
-        );
-        const existingChannels = this.channels;
-
-        this.channelCount = count;
-        this.channels = Array.from({ length: count }, (_, index) => {
-            if (existingChannels[index]) return existingChannels[index];
-
-            return {
-                voltsPerDivision: 1,
-                verticalPosition: this.defaultVerticalPosition(index, count),
-                samples: [],
-            };
-        });
-
-        this.connections = [];
-        this.terminalLabels = [];
-
-        const groupWidth = this.size.x / count;
-        const terminalSeparation = Math.min(0.35, groupWidth / 4);
-
-        for (let index = 0; index < count; index++) {
-            const centreX = groupWidth * (index + 0.5);
-            this.connections.push(
-                new Vector(centreX - terminalSeparation, this.size.y / 2),
-                new Vector(centreX + terminalSeparation, this.size.y / 2),
-            );
-            this.terminalLabels.push(`CH${index + 1}+`, `CH${index + 1}-`);
-        }
-    }
-
-    getChannelProperties() {
-        const properties = {};
-
-        this.channels.forEach((channel, index) => {
-            properties[`Channel ${index + 1}`] = {
-                "Volts / Division": channel.voltsPerDivision,
-                "Vertical Position (div)": channel.verticalPosition,
-            };
-        });
-
-        return properties;
-    }
-
-    getProperties() {
-        return {
-            ...super.getProperties(),
-
-            Parameters: {
-                "Channel Count": this.channelCount,
-                "Time / Division (s)": this.timePerDivision,
-                "Horizontal Divisions": this.horizontalDivisions,
-                "Vertical Divisions": this.verticalDivisions,
-                "Minor Subdivisions": this.minorSubdivisions,
-                Channels: this.getChannelProperties(),
-            },
-
-            ReadOnly: {
-                "Displayed Time Span (s)":
-                    this.timePerDivision * this.horizontalDivisions,
-            },
-        };
-    }
-
-    setProperty(name, value) {
-        super.setProperty(name, value);
-
-        if (name === "Parameters.Channel Count") {
-            this.updateChannels(value);
-            return;
-        }
-
-        if (name === "Parameters.Time / Division (s)") {
-            this.timePerDivision = this.clampPositive(
-                value,
-                this.timePerDivision,
-            );
-            return;
-        }
-
-        if (name === "Parameters.Horizontal Divisions") {
-            this.horizontalDivisions = this.clampInteger(
-                value,
-                2,
-                20,
-                this.horizontalDivisions,
-            );
-            return;
-        }
-
-        if (name === "Parameters.Vertical Divisions") {
-            this.verticalDivisions = this.clampInteger(
-                value,
-                2,
-                16,
-                this.verticalDivisions,
-            );
-            return;
-        }
-
-        if (name === "Parameters.Minor Subdivisions") {
-            this.minorSubdivisions = this.clampInteger(
-                value,
-                1,
-                10,
-                this.minorSubdivisions,
-            );
-            return;
-        }
-
-        const channelProperty = name.match(
-            /^Parameters\.Channels\.Channel (\d+)\.(Volts \/ Division|Vertical Position \(div\))$/,
-        );
-        if (!channelProperty) return;
-
-        const channel = this.channels[Number(channelProperty[1]) - 1];
-        if (!channel) return;
-
-        if (channelProperty[2] === "Volts / Division") {
-            channel.voltsPerDivision = this.clampPositive(
-                value,
-                channel.voltsPerDivision,
-            );
-        } else {
-            const position = Number(value);
-            if (Number.isFinite(position)) channel.verticalPosition = position;
-        }
-    }
-
-    /**
-     * Record one differential sample for a zero-based channel index.
-     * A future solver can call this with V(positive) and V(negative).
-     */
-    recordSample(channelIndex, time, positiveVoltage, negativeVoltage = 0) {
-        const channel = this.channels[channelIndex];
-        const sampleTime = Number(time);
-        const positive = Number(positiveVoltage);
-        const negative = Number(negativeVoltage);
-
-        if (
-            !channel ||
-            !Number.isFinite(sampleTime) ||
-            !Number.isFinite(positive) ||
-            !Number.isFinite(negative)
-        ) {
-            return false;
-        }
-
-        channel.samples.push({
-            time: sampleTime,
-            value: positive - negative,
-        });
-
-        const maximumSamples = 5000;
-        if (channel.samples.length > maximumSamples) {
-            channel.samples.splice(0, channel.samples.length - maximumSamples);
-        }
-
-        return true;
-    }
-
-    clearSamples() {
-        for (const channel of this.channels) channel.samples.length = 0;
-    }
-
-    formatScale(value, unit) {
-        const absoluteValue = Math.abs(value);
-        const prefixes = [
-            { threshold: 1e9, scale: 1e9, prefix: "G" },
-            { threshold: 1e6, scale: 1e6, prefix: "M" },
-            { threshold: 1e3, scale: 1e3, prefix: "k" },
-            { threshold: 1, scale: 1, prefix: "" },
-            { threshold: 1e-3, scale: 1e-3, prefix: "m" },
-            { threshold: 1e-6, scale: 1e-6, prefix: "µ" },
-            { threshold: 1e-9, scale: 1e-9, prefix: "n" },
-        ];
-        const range =
-            prefixes.find(({ threshold }) => absoluteValue >= threshold) ||
-            prefixes[prefixes.length - 1];
-        const scaledValue = value / range.scale;
-        const precision = Math.abs(scaledValue) >= 10 ? 3 : 2;
-
-        return `${Number(scaledValue.toPrecision(precision))} ${range.prefix}${unit}`;
-    }
-
-    getScreenPath() {
-        const { left, right, top, bottom } = this.screenBounds;
-        return [
-            new Vector(left, top),
-            new Vector(right, top),
-            new Vector(right, bottom),
-            new Vector(left, bottom),
-        ];
-    }
-
-    drawGrid(ctx, zoom, pan) {
-        const { left, right, top, bottom } = this.screenBounds;
-        const horizontalMinorLines =
-            this.horizontalDivisions * this.minorSubdivisions;
-        const verticalMinorLines =
-            this.verticalDivisions * this.minorSubdivisions;
-
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = "#123524";
-
-        for (let index = 1; index < horizontalMinorLines; index++) {
-            if (index % this.minorSubdivisions === 0) continue;
-            const x = left + ((right - left) * index) / horizontalMinorLines;
-            drawPath(
-                ctx,
-                [new Vector(x, top), new Vector(x, bottom)],
-                this.position,
-                this.rotation,
-                zoom,
-                pan,
-            );
-        }
-
-        for (let index = 1; index < verticalMinorLines; index++) {
-            if (index % this.minorSubdivisions === 0) continue;
-            const y = top + ((bottom - top) * index) / verticalMinorLines;
-            drawPath(
-                ctx,
-                [new Vector(left, y), new Vector(right, y)],
-                this.position,
-                this.rotation,
-                zoom,
-                pan,
-            );
-        }
-
-        ctx.strokeStyle = "#285c3d";
-
-        for (let division = 1; division < this.horizontalDivisions; division++) {
-            const x =
-                left +
-                ((right - left) * division) / this.horizontalDivisions;
-            const isCentre = division * 2 === this.horizontalDivisions;
-
-            ctx.lineWidth = isCentre ? 1.8 : 1.2;
-            drawPath(
-                ctx,
-                [new Vector(x, top), new Vector(x, bottom)],
-                this.position,
-                this.rotation,
-                zoom,
-                pan,
-            );
-        }
-
-        for (let division = 1; division < this.verticalDivisions; division++) {
-            const y =
-                top + ((bottom - top) * division) / this.verticalDivisions;
-            const isCentre = division * 2 === this.verticalDivisions;
-
-            ctx.lineWidth = isCentre ? 1.8 : 1.2;
-            drawPath(
-                ctx,
-                [new Vector(left, y), new Vector(right, y)],
-                this.position,
-                this.rotation,
-                zoom,
-                pan,
-            );
-        }
-    }
-
-    drawTraces(ctx, zoom, pan) {
-        const { left, right, top, bottom } = this.screenBounds;
-        const timeSpan = this.timePerDivision * this.horizontalDivisions;
-        const divisionHeight = (bottom - top) / this.verticalDivisions;
-
-        for (let channelIndex = 0; channelIndex < this.channels.length; channelIndex++) {
-            const channel = this.channels[channelIndex];
-            if (channel.samples.length < 2) continue;
-
-            const lastTime = channel.samples[channel.samples.length - 1].time;
-            const firstTime = lastTime - timeSpan;
-            const visibleSamples = channel.samples.filter(
-                ({ time }) => time >= firstTime && time <= lastTime,
-            );
-            if (visibleSamples.length < 2) continue;
-
-            const trace = visibleSamples.map(({ time, value }) => {
-                const timeProgress = (time - firstTime) / timeSpan;
-                const voltageDivisions =
-                    value / channel.voltsPerDivision +
-                    channel.verticalPosition;
-
-                return new Vector(
-                    left + timeProgress * (right - left),
-                    (top + bottom) / 2 - voltageDivisions * divisionHeight,
-                );
-            });
-
-            ctx.lineWidth = 2;
-            ctx.strokeStyle =
-                Oscilloscope.channelColors[
-                    channelIndex % Oscilloscope.channelColors.length
-                ];
-            ctx.shadowColor = ctx.strokeStyle;
-            ctx.shadowBlur = 4;
-            drawPath(
-                ctx,
-                trace,
-                this.position,
-                this.rotation,
-                zoom,
-                pan,
-            );
-        }
-
-        ctx.shadowBlur = 0;
-    }
-
-    drawScreenText(ctx, zoom, pan) {
-        const { left, right, top, bottom } = this.screenBounds;
-        const fontSize = Math.max(8, Math.min(13, 9 * zoom));
-        const timeLabel = `${this.formatScale(this.timePerDivision, "s")}/div`;
-        const timePosition = worldToScreen(
-            this.position.add(
-                rotatePoint(new Vector(left + 0.2, top + 0.25), this.rotation),
-            ),
-            zoom,
-            pan,
-        );
-
-        ctx.font = `${fontSize}px ui-monospace, SFMono-Regular, monospace`;
-        ctx.textBaseline = "top";
-        ctx.textAlign = "left";
-        ctx.fillStyle = "#8bcaa3";
-        ctx.fillText(timeLabel, timePosition.x, timePosition.y);
-
-        const readoutY = bottom + 1.2;
-        const readoutWidth = (right - left) / this.channelCount;
-
-        this.channels.forEach((channel, index) => {
-            const labelPosition = worldToScreen(
-                this.position.add(
-                    rotatePoint(
-                        new Vector(
-                            left + readoutWidth * (index + 0.5),
-                            readoutY,
-                        ),
-                        this.rotation,
-                    ),
-                ),
-                zoom,
-                pan,
-            );
-
-            ctx.fillStyle =
-                Oscilloscope.channelColors[
-                    index % Oscilloscope.channelColors.length
-                ];
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(
-                `CH${index + 1} ${this.formatScale(
-                    channel.voltsPerDivision,
-                    "V",
-                )}/div`,
-                labelPosition.x,
-                labelPosition.y,
-            );
-        });
-    }
-
-    draw(ctx, zoom, pan) {
-        if (!this.visible) return;
-
-        super.draw(ctx, zoom, pan);
-        const outlineColor = ctx.strokeStyle;
-        const outlineWidth = ctx.lineWidth;
-        const housing = [
-            new Vector(0.45, -4.75),
-            new Vector(11.55, -4.75),
-            new Vector(11.85, -4.45),
-            new Vector(11.85, 4.05),
-            new Vector(11.55, 4.35),
-            new Vector(0.45, 4.35),
-            new Vector(0.15, 4.05),
-            new Vector(0.15, -4.45),
-        ];
-
-        ctx.save();
-        ctx.fillStyle = "#202a2f";
-        ctx.strokeStyle = outlineColor;
-        ctx.lineWidth = outlineWidth;
-        drawPolygon(
-            ctx,
-            housing,
-            this.position,
-            this.rotation,
-            zoom,
-            pan,
-            true,
-        );
-
-        ctx.fillStyle = "#06130d";
-        ctx.strokeStyle = "#4c6657";
-        ctx.lineWidth = 2;
-        drawPolygon(
-            ctx,
-            this.getScreenPath(),
-            this.position,
-            this.rotation,
-            zoom,
-            pan,
-            true,
-        );
-
-        this.drawGrid(ctx, zoom, pan);
-
-        const screenPoints = this.getScreenPath().map((point) =>
-            worldToScreen(
-                this.position.add(rotatePoint(point, this.rotation)),
-                zoom,
-                pan,
-            ),
-        );
-        ctx.beginPath();
-        screenPoints.forEach((point, index) => {
-            if (index === 0) ctx.moveTo(point.x, point.y);
-            else ctx.lineTo(point.x, point.y);
-        });
-        ctx.closePath();
-        ctx.clip();
-        this.drawTraces(ctx, zoom, pan);
-        ctx.restore();
-
-        ctx.save();
-        this.drawScreenText(ctx, zoom, pan);
-
-        ctx.strokeStyle = outlineColor;
-        ctx.lineWidth = Math.max(1, outlineWidth - 1);
-        for (let index = 0; index < this.channelCount; index++) {
-            const firstTerminal = this.connections[index * 2];
-            const secondTerminal = this.connections[index * 2 + 1];
-
-            drawPath(
-                ctx,
-                [
-                    new Vector(firstTerminal.x, 4.35),
-                    firstTerminal,
-                    secondTerminal,
-                    new Vector(secondTerminal.x, 4.35),
-                ],
-                this.position,
-                this.rotation,
-                zoom,
-                pan,
-            );
-        }
-        ctx.restore();
-
-        this.applyStyle(ctx);
-        this.drawTerminals(ctx, zoom, pan);
-        this.drawTerminalLabels(ctx, zoom, pan);
-    }
-}
-
 export class FixedVoltage extends Component {
     constructor(name, position, rotation, layer, voltage = 0) {
         super(name, position, rotation, layer);
@@ -1740,6 +1169,7 @@ export class Wire extends Component {
         if (name === "End.Y") this.end.y = Number(value);
 
         if (name === "End.Z") this.end.z = Number(value);
+
         if (name === "Visible") this.visible = parseBoolean(value);
 
         this.updateConnections();
@@ -1830,16 +1260,16 @@ export class Wire extends Component {
         const isHovered = terminal === this.hoveredTerminal || this.hovered;
 
         ctx.lineWidth = 2;
-        ctx.strokeStyle = "#e8e8e8";
+        ctx.strokeStyle = "#b8b8b8";
 
         if (isHovered) {
             ctx.lineWidth = 3;
-            ctx.strokeStyle = "#52a7ff";
+            ctx.strokeStyle = "#ffb000";
         }
 
         if (isSelected) {
             ctx.lineWidth = 4;
-            ctx.strokeStyle = "#ffb000";
+            ctx.strokeStyle = "#52a7ff";
         }
 
         ctx.fillStyle = ctx.strokeStyle;
