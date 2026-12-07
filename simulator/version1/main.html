@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Circuit Sandbox V1</title>
+        <title>Circuit Simulator</title>
 
         <style>
             :root {
@@ -51,28 +51,6 @@
                 overflow-y: auto;
                 scrollbar-width: thin;
                 scrollbar-color: var(--line-strong) var(--panel);
-            }
-
-            .workspace-heading {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                height: 48px;
-                padding: 0 16px;
-                border-bottom: 1px solid var(--line);
-                background: var(--black);
-            }
-
-            .workspace-name {
-                font-size: 12px;
-                font-weight: 700;
-                letter-spacing: 0.08em;
-            }
-
-            .workspace-version {
-                color: var(--muted);
-                font-size: 10px;
-                letter-spacing: 0.12em;
             }
 
             .inspector-section {
@@ -377,11 +355,6 @@
     <body>
         <div class="app">
             <aside class="panel left">
-                <header class="workspace-heading">
-                    <span class="workspace-name">CIRCUIT.SANDBOX</span>
-                    <span class="workspace-version">V1.0</span>
-                </header>
-
                 <section class="left-section analysis">
                     <h2>Simulation</h2>
                     <label for="mode">Analysis</label><select id="mode"><option value="time">Transient</option><option value="dc">DC operating point</option><option value="ac">AC frequency sweep</option></select>
@@ -405,17 +378,15 @@
                     </div>
                 </section>
 
-                <section class="left-section">
-                    <h2>Controls</h2>
-
-                    <label>Layer View</label>
+                <details class="layer-settings">
+                    <summary>Visible layers</summary>
                     <div class="layer-range">
                         <input id="layer-from" type="number" min="0" step="1" aria-label="View from layer" value="0" />
                         <span class="layer-range-separator">-</span>
                         <input id="layer-to" type="number" min="0" step="1" aria-label="View to layer" value="100" />
                     </div>
 
-                </section>
+                </details>
             </aside>
 
             <main class="bench"><div class="canvas-wrap">
@@ -423,7 +394,7 @@
             </div>
                 <section id="scope" aria-label="Measurements">
                     <div class="scope-tools"><h2>Measurements</h2>
-                    <label>Tool <select id="probe"><option value="edit">Edit circuit</option><option value="node">Node voltage</option><option value="diff">Differential voltage</option><option value="current">Branch current</option></select></label>
+                    <label><select id="probe" aria-label="Measurement tool"><option value="edit">Edit circuit</option><option value="node">Node voltage</option><option value="diff">Differential voltage</option><option value="current">Branch current</option></select></label>
                     <select id="ac-display" aria-label="AC trace display" hidden><option>Magnitude</option><option>Phase</option></select><button id="reset-view">Reset zoom</button></div>
                     <p id="hint">Run the circuit to take measurements.</p>
                     <div id="traces"></div>
