@@ -1,3 +1,4 @@
+import { setupScope } from "./scope.js";
 import { Vector } from "./maths.js";
 import {
     Capacitor,
@@ -32,7 +33,7 @@ const maxZoom = 5;
 const zoomStep = 1.05;
 const gridSize = 10;
 
-let zoom = 1;
+let zoom = 1.5;
 let pan = new Vector(0, 0);
 let isPanning = false;
 let isLMB = false;
@@ -48,10 +49,18 @@ let canDragSelection = false;
 let upperLayer = 100;
 let lowerLayer = 0;
 
+const driver = new SignalGenerator("Input", new Vector(5, 7), 0, 0, "step");
+driver.delay = 0.001;
+driver.final = 5;
+const resistor = new Resistor("R1", new Vector(10, 7), 0, 0, 1000);
+const cap = new Capacitor("C1", new Vector(15, 7), 90, 0, 1e-6);
 const components = [
-    new Resistor("test", new Vector(4, 4), 0, 0, 5),
-    new Wire(new Vector(0, 10, 0), new Vector(4, 4, 0)),
+    driver, resistor, cap,
+    new FixedVoltage("Ground", new Vector(5, 7), 90, 0),
+    new FixedVoltage("Ground", new Vector(15, 12), 90, 0),
 ];
+const scope = setupScope(components, cap);
+canvas.parentElement.appendChild(document.querySelector(".component-controls"));
 
 function opacity(layer) {
     if (layer <= upperLayer && layer >= lowerLayer) {
@@ -64,6 +73,7 @@ function opacity(layer) {
 }
 
 function addComponent(name) {
+    scope.invalidate();
     switch (name) {
         case "Wire":
             components.push(new Wire(new Vector(0, 0, 0), new Vector(3, 0, 0)));
@@ -171,7 +181,7 @@ function updateMouseGridPosition(event) {
 }
 
 function formatPropertyValue(value) {
-    if (typeof value === "number") return Number(value.toFixed(4)).toString();
+    if (typeof value === "number") return String(value);
     return String(value);
 }
 
@@ -224,6 +234,7 @@ function renderPropertyGroup(properties, parentPath = "") {
         control.addEventListener("change", () => {
             if (!selectedComponent) return;
 
+            scope.invalidate();
             selectedComponent.setProperty(path, control.value);
             updateHoverStates();
             draw();
@@ -327,6 +338,7 @@ function selectAllComponents() {
 function deleteSelectedComponent() {
     if (selectedComponents.size === 0) return;
 
+    scope.invalidate();
     for (let index = components.length - 1; index >= 0; index--) {
         if (selectedComponents.has(components[index])) {
             components.splice(index, 1);
@@ -359,6 +371,7 @@ function updateHoverStates() {
 }
 
 function moveSelectedComponent() {
+    scope.invalidate();
     if (!selectedComponent || !mouseGridPosition) return;
 
     if (selectedComponents.size > 1 && selectedTerminal === 0) {
@@ -521,6 +534,7 @@ function rotatePointAround(point, pivot) {
 }
 
 function rotateSelectedComponents() {
+    scope.invalidate();
     const pivot = getSelectionRotationPivot();
     if (!pivot) return;
 
@@ -671,6 +685,20 @@ function draw() {
         ctx.restore();
     }
 
+    ctx.save();
+    ctx.font = "11px monospace";
+    ctx.fillStyle = "#b9c9c7";
+    for (const part of components) {
+        if (!part.visible || !isComponentInVisibleLayer(part) || ["Wire","FixedVoltage"].includes(part.type)) continue;
+        const [a,b] = getGlobalConnectionPoints(part);
+        if (!b) continue;
+        const x = (a.x+b.x)*gridSize*zoom/2+pan.x;
+        const y = (a.y+b.y)*gridSize*zoom/2+pan.y;
+        const vertical = Math.abs(b.y-a.y)>Math.abs(b.x-a.x);
+        ctx.textAlign = vertical ? "left" : "center";
+        ctx.fillText(part.name,vertical ? x+15 : x,vertical ? y : y-14*zoom);
+    }
+    ctx.restore();
     drawMouseGridPosition();
 }
 
@@ -790,6 +818,19 @@ canvas.addEventListener("mousedown", (event) => {
     updateHoverStates();
 
     if (event.button === 0) {
+        if (scope.probing()) {
+            const target = components.flatMap(component => {
+                if (!component.visible) return [];
+                return getGlobalConnectionPoints(component).map((point, pin) => {
+                    const layer = component.type === "Wire" ? point.z : component.layer;
+                    const distance = Math.hypot(point.x - mouseGridPosition.x, point.y - mouseGridPosition.y);
+                    return {component, pin, layer, distance};
+                });
+            }).filter(p => p.layer >= lowerLayer && p.layer <= upperLayer && p.distance <= 0.8)
+              .sort((a,b) => a.distance - b.distance)[0];
+            scope.pick(hoveredComponent, target);
+            return;
+        }
         isLMB = true;
 
         if (hoveredComponent) {
@@ -892,5 +933,6 @@ canvas.addEventListener("wheel", (event) => {
 window.addEventListener("resize", () => {
     resizeCanvas();
 });
+new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
 renderPropertiesPanel();
 resizeCanvas();

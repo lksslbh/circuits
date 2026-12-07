@@ -20,6 +20,7 @@ const supportedComponentTypes = new Set([
     "CurrentSource",
     "VoltageSource",
     "FixedVoltage",
+    "SignalGenerator",
 ]);
 
 function normaliseCoordinate(value) {
@@ -240,7 +241,7 @@ export function convert(components) {
     }
 
     for (const component of components) {
-        if (!supportedComponentTypes.has(component.type)) continue;
+        if (!supportedComponentTypes.has(component.type)) throw new Error(`Unsupported component: ${component.type}`);
 
         const connections = getGlobalConnectionPoints(component);
         if (component.type === "FixedVoltage") {
@@ -252,6 +253,11 @@ export function convert(components) {
             continue;
         }
 
+        if (component.type === "SignalGenerator" && component.sourceType === "fixed voltage") {
+            requireConnectionCount(component, connections, 1);
+            componentRecords.push({ component, first: null, second: register(connections[0]) });
+            continue;
+        }
         requireConnectionCount(component, connections, 2);
         const first = register(connections[0]);
         const second = register(connections[1]);
@@ -263,6 +269,24 @@ export function convert(components) {
         }
     }
 
+    // A terminal touching a wire makes a junction on that layer. Two wires
+    // crossing between endpoints stay independent.
+    for (const wire of components.filter(part => part.type === "Wire")) {
+        const {start, end} = wire;
+        if (start.z !== end.z) continue;
+        const dx = end.x-start.x, dy = end.y-start.y;
+        const length = Math.hypot(dx,dy);
+        if (!length) continue;
+        for (const key of connectionOrder) {
+            const [x,y,z] = key.split(",").map(Number);
+            if (z !== start.z) continue;
+            const along = ((x-start.x)*dx + (y-start.y)*dy)/length;
+            const across = ((x-start.x)*dy - (y-start.y)*dx)/length;
+            if (along >= -1e-9 && along <= length+1e-9 && Math.abs(across) <= 1e-9) {
+                nets.union(connectionKey(start),key);
+            }
+        }
+    }
     const fixedVoltageByRoot = new Map();
 
     for (const { component, connection } of fixedVoltageRecords) {
@@ -301,10 +325,17 @@ export function convert(components) {
 
     const circuitComponents = componentRecords.map(
         ({ component, first, second }) => {
-            const nodeA = nodeIndexByRoot.get(nets.find(first));
+            const nodeA = first === null ? -1 : nodeIndexByRoot.get(nets.find(first));
             const nodeB = nodeIndexByRoot.get(nets.find(second));
 
+            if (component.type === "SignalGenerator") {
+                const Source = component.sourceType === "current" ? ISource : VSource;
+                const source = new Source(nodeA, nodeB, 0);
+                source.generator = component;
+                return source;
+            }
             if (component.type === "Resistor") {
+                requireFiniteParameter(component.resistance, "Resistance", Number.MIN_VALUE);
                 return new Resistor(nodeA, nodeB, component.resistance);
             }
 
@@ -354,5 +385,9 @@ export function convert(components) {
     return {
         nodes: circuitNodes,
         components: circuitComponents,
+        terminals: new Map(components.map(part => [
+            part, getGlobalConnectionPoints(part).map(pos => nodeIndexByRoot.get(nets.find(connectionKey(pos)))),
+        ])),
+        parts: componentRecords.map(record => record.component),
     };
 }

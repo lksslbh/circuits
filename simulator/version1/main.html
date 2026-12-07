@@ -371,6 +371,7 @@
                 }
             }
         </style>
+        <link rel="stylesheet" href="scope.css">
     </head>
 
     <body>
@@ -381,6 +382,18 @@
                     <span class="workspace-version">V1.0</span>
                 </header>
 
+                <section class="left-section analysis">
+                    <h2>Simulation</h2>
+                    <label for="mode">Analysis</label><select id="mode"><option value="time">Transient</option><option value="dc">DC operating point</option><option value="ac">AC frequency sweep</option></select>
+                    <label for="duration">Duration (s)</label><input id="duration" type="number" min="0" step="any" value="0.008">
+                    <label for="startup">Initial state</label><select id="startup"><option value="dc">DC equilibrium</option><option value="caps">Capacitor voltages</option></select>
+                    <label for="steps">Time steps</label><input id="steps" type="number" min="1" max="10000" value="800">
+                    <label for="drive" class="ac-field" hidden>AC input</label><select id="drive" class="ac-field" hidden></select>
+                    <label for="start-hz" class="ac-field" hidden>Start (Hz)</label><input id="start-hz" class="ac-field" value="1" type="number" hidden>
+                    <label for="stop-hz" class="ac-field" hidden>Stop (Hz)</label><input id="stop-hz" class="ac-field" value="100000" type="number" hidden>
+                    <button id="run" type="button">Run simulation</button>
+                    <p id="status" role="status">Example: 1 kΩ and 1 µF driven by a 5 V step at 1 ms.</p>
+                </section>
                 <section class="inspector-section">
                     <div class="panel-heading">
                         <h2>Properties</h2>
@@ -405,8 +418,18 @@
                 </section>
             </aside>
 
-            <main class="canvas-wrap">
+            <main class="bench"><div class="canvas-wrap">
                 <canvas id="circuit-canvas"></canvas>
+            </div>
+                <section id="scope" aria-label="Measurements">
+                    <div class="scope-tools"><h2>Measurements</h2>
+                    <label>Tool <select id="probe"><option value="edit">Edit circuit</option><option value="node">Node voltage</option><option value="diff">Differential voltage</option><option value="current">Branch current</option></select></label>
+                    <select id="ac-display" aria-label="AC trace display" hidden><option>Magnitude</option><option>Phase</option></select><button id="reset-view">Reset zoom</button></div>
+                    <p id="hint">Run the circuit to take measurements.</p>
+                    <div id="traces"></div>
+                    <svg id="plot" hidden role="img" aria-label="Waveforms over time"></svg>
+                    <output id="reading"></output>
+                </section>
             </main>
 
         </div>
@@ -429,9 +452,7 @@
                 <button class="component-btn" data-component="Wire" type="button">Wire</button>
                 <button class="component-btn" data-component="Resistor" type="button">Resistor</button>
                 <button class="component-btn" data-component="Capacitor" type="button">Capacitor</button>
-                <button class="component-btn" data-component="Universal Inductor" type="button">Universal Inductor</button>
                 <button class="component-btn" data-component="Diode" type="button">Diode</button>
-                <button class="component-btn" data-component="MOSFET" type="button">MOSFET</button>
                 <button class="component-btn" data-component="Voltage Source" type="button">Voltage Source</button>
                 <button class="component-btn" data-component="Current Source" type="button">Current Source</button>
                 <button class="component-btn" data-component="Signal Generator" type="button">Signal Generator</button>
@@ -439,6 +460,6 @@
             </div>
         </div>
 
-        <script type="module" src="handler.js?v=20260731-diode-model"></script>
+        <script type="module" src="handler.js"></script>
     </body>
 </html>

@@ -1,0 +1,19 @@
+.bench {display:grid;grid-template-rows:minmax(180px,1fr) auto;min-height:0;min-width:0}
+.bench .canvas-wrap {min-height:0;overflow:visible}
+#circuit-canvas {position:absolute;inset:0}
+.canvas-wrap .component-controls {position:absolute;bottom:14px}
+.analysis #run,.analysis p {grid-column:1/-1}
+.analysis button,.scope-tools button,#traces button {font:inherit;color:var(--white);border:1px solid var(--line-strong);background:#14171a;padding:6px 10px;cursor:pointer}
+.analysis #run {background:#b6ead9;color:#112a24;font-weight:700}
+#scope {padding:12px 16px;border-top:1px solid #454a50;background:#0d1013;max-height:50vh;overflow:auto}
+.scope-tools,#traces {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.scope-tools label {display:flex;align-items:center;gap:5px;margin:0}
+.scope-tools select {width:auto;margin:0}
+#hint,#status,#reading {line-height:1.5;font-size:11px;color:#c1c9cc}
+#status {margin:2px 0}
+#plot {display:block;width:100%;height:clamp(120px,23vh,240px);touch-action:none;cursor:crosshair}
+#plot[hidden] {display:none}
+#traces button {font-size:11px}
+#reading {display:block;min-height:1em;margin-top:4px}
+@media(max-width:700px){.app{height:auto;grid-template-rows:auto auto}.left{max-height:40vh}.bench{height:75vh}.scope-tools{gap:5px}}
+.analysis [hidden],.scope-tools [hidden]{display:none}

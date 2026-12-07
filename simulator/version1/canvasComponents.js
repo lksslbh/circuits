@@ -331,6 +331,7 @@ export class Capacitor extends Component {
         super(name, position, rotation, layer);
 
         this.capacitance = capacitance;
+        this.initialVoltage = 0;
         this.size = new Vector(5, 2);
         this.connections = [new Vector(0, 0), new Vector(this.size.x, 0)];
     }
@@ -345,6 +346,7 @@ export class Capacitor extends Component {
 
             Parameters: {
                 C: this.capacitance,
+                "Initial voltage (A − B)": this.initialVoltage,
             },
         };
     }
@@ -352,6 +354,7 @@ export class Capacitor extends Component {
     setProperty(name, value) {
         super.setProperty(name, value);
 
+        if (name === "Parameters.Initial voltage (A − B)") this.initialVoltage = Number(value);
         if (name === "Parameters.C") this.capacitance = Number(value);
     }
 
